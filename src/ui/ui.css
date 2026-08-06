@@ -1,0 +1,211 @@
+/*
+ * ui.css — 游戏界面层样式（低龄友好）。
+ * 明快高饱和配色、超大圆润图标化按钮、文字精简。
+ * 该样式作用于 GameUI 生成的 .game-ui 覆盖层。
+ */
+
+.game-ui {
+  position: absolute;
+  inset: 0;
+  pointer-events: none; /* 容器本身不拦截；具体界面/按钮再单独开启 */
+  font-family: "Comic Sans MS", "Baloo", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  z-index: 10;
+  overflow: hidden;
+}
+
+/* ---------- 界面通用：铺满 + 居中 ---------- */
+.ui-screen {
+  position: absolute;
+  inset: 0;
+  display: none;               /* 默认隐藏；.is-visible 时显示 */
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 4vh, 36px);
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+  user-select: none;
+}
+
+.ui-screen.is-visible {
+  display: flex;
+}
+
+/* 开始/结束是全屏遮罩，需要拦截点击；HUD 只在其子元素上拦截。 */
+.ui-start,
+.ui-end {
+  pointer-events: auto;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.35), rgba(120, 210, 255, 0.55));
+  backdrop-filter: blur(2px);
+}
+
+/* ---------- 标题 ---------- */
+.ui-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(32px, 7vw, 64px);
+  font-weight: 900;
+  color: #ff5c8a;
+  text-shadow: 0 3px 0 #fff, 0 6px 12px rgba(0, 0, 0, 0.15);
+}
+
+.ui-title-text {
+  letter-spacing: 2px;
+}
+
+/* ---------- emoji 图标通用 ---------- */
+.ui-emoji {
+  line-height: 1;
+  font-style: normal;
+}
+
+/* ---------- 玩法一句话图示提示 ---------- */
+.ui-howto {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(24px, 5vw, 40px);
+  background: #fffef0;
+  border: 4px solid #ffd54a;
+  border-radius: 999px;
+  padding: 10px 22px;
+  box-shadow: 0 6px 0 #f0b429;
+}
+
+.ui-howto-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4em;
+}
+
+.ui-howto-plus,
+.ui-howto-arrow {
+  color: #7a7a7a;
+}
+
+.ui-howto-text {
+  font-size: 0.7em;
+  font-weight: 800;
+  color: #ff8c00;
+  margin-left: 6px;
+}
+
+/* ---------- 按钮通用（超大、圆润、图标化） ---------- */
+.ui-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 900;
+  color: #fff;
+  border-radius: 28px;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.08s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ui-btn:active {
+  transform: translateY(4px) scale(0.98);
+}
+
+.ui-btn:focus-visible {
+  outline: 4px dashed #ffffff;
+  outline-offset: 4px;
+}
+
+/* 主行动按钮：开始 / 再来一局 —— 特大号 */
+.ui-btn-primary {
+  font-size: clamp(28px, 6vw, 48px);
+  padding: clamp(18px, 3vh, 28px) clamp(40px, 8vw, 72px);
+  min-width: clamp(200px, 40vw, 320px);
+  background: linear-gradient(180deg, #6ce06c 0%, #33c433 100%);
+  box-shadow: 0 8px 0 #1f9e1f, 0 12px 20px rgba(0, 0, 0, 0.2);
+}
+
+.ui-btn-primary:hover {
+  filter: brightness(1.05);
+}
+
+.ui-btn-primary:active {
+  box-shadow: 0 4px 0 #1f9e1f, 0 6px 10px rgba(0, 0, 0, 0.2);
+}
+
+.ui-btn-primary .ui-emoji {
+  font-size: 1.1em;
+}
+
+/* 图标按钮：静音 —— 大号圆形 */
+.ui-btn-icon {
+  width: clamp(56px, 10vw, 84px);
+  height: clamp(56px, 10vw, 84px);
+  border-radius: 50%;
+  font-size: clamp(28px, 6vw, 44px);
+  padding: 0;
+  background: linear-gradient(180deg, #ffd873 0%, #ffb020 100%);
+  box-shadow: 0 6px 0 #d98e00, 0 8px 14px rgba(0, 0, 0, 0.18);
+}
+
+.ui-btn-icon:active {
+  box-shadow: 0 3px 0 #d98e00;
+}
+
+.ui-btn-icon.is-muted {
+  background: linear-gradient(180deg, #cfcfcf 0%, #9e9e9e 100%);
+  box-shadow: 0 6px 0 #6f6f6f, 0 8px 14px rgba(0, 0, 0, 0.18);
+}
+
+/* ---------- HUD ---------- */
+.ui-hud {
+  /* HUD 不做居中铺满遮罩，元素靠边角摆放 */
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: clamp(12px, 2.5vh, 24px);
+  gap: 0;
+  background: none;
+}
+
+.ui-hud-score {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(28px, 6vw, 48px);
+  font-weight: 900;
+  color: #ff8c00;
+  background: rgba(255, 255, 255, 0.85);
+  border: 4px solid #ffd54a;
+  border-radius: 999px;
+  padding: 6px 20px;
+  box-shadow: 0 4px 0 #f0b429;
+  min-width: 2.5em;
+  justify-content: center;
+}
+
+.ui-hud .ui-mute-btn {
+  align-self: flex-start;
+}
+
+/* ---------- 结束界面得分 ---------- */
+.ui-end-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(48px, 12vw, 96px);
+  font-weight: 900;
+  color: #ff8c00;
+  text-shadow: 0 3px 0 #fff, 0 6px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* ---------- 减少动效偏好 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .ui-btn {
+    transition: none;
+  }
+}
