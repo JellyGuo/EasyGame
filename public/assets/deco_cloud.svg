@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="100" viewBox="0 0 180 100" shape-rendering="geometricPrecision">
+<ellipse cx="90.00" cy="74.00" rx="78.00" ry="20.00" fill="#E3F4FF" fill-opacity="0.600"/>
+<circle cx="56.00" cy="58.00" r="30.00" fill="#FFFFFF"/>
+<circle cx="96.00" cy="48.00" r="38.00" fill="#FFFFFF"/>
+<circle cx="134.00" cy="60.00" r="28.00" fill="#FFFFFF"/>
+<rect x="40.00" y="62.00" width="108.00" height="30.00" rx="15.00" ry="15.00" fill="#FFFFFF"/>
+</svg>

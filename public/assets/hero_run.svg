@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" shape-rendering="geometricPrecision">
+<ellipse cx="28.00" cy="82.00" rx="20.00" ry="15.00" fill="#FF8A3D"/>
+<ellipse cx="20.00" cy="78.00" rx="10.00" ry="9.00" fill="#FFF3E0"/>
+<rect x="72.00" y="96.00" width="13.00" height="24.00" rx="6.00" ry="6.00" fill="#F2732A"/>
+<rect x="46.00" y="98.00" width="13.00" height="22.00" rx="6.00" ry="6.00" fill="#F2732A"/>
+<ellipse cx="78.00" cy="118.00" rx="9.00" ry="6.00" fill="#FFF3E0"/>
+<ellipse cx="52.00" cy="118.00" rx="9.00" ry="6.00" fill="#FFF3E0"/>
+<ellipse cx="64.00" cy="82.00" rx="30.00" ry="26.00" fill="#FF8A3D"/>
+<ellipse cx="66.00" cy="90.00" rx="18.00" ry="16.00" fill="#FFF3E0"/>
+<polygon points="44.00,30.00 56.00,8.00 64.00,30.00" fill="#FF8A3D"/>
+<polygon points="84.00,30.00 72.00,8.00 64.00,30.00" fill="#FF8A3D"/>
+<polygon points="50.00,27.00 57.00,16.00 62.00,27.00" fill="#FFF3E0"/>
+<polygon points="78.00,27.00 71.00,16.00 66.00,27.00" fill="#FFF3E0"/>
+<circle cx="64.00" cy="48.00" r="28.00" fill="#FF8A3D"/>
+<ellipse cx="56.00" cy="56.00" rx="15.00" ry="13.00" fill="#FFF3E0"/>
+<ellipse cx="72.00" cy="56.00" rx="15.00" ry="13.00" fill="#FFF3E0"/>
+<circle cx="46.00" cy="58.00" r="6.00" fill="#FF7EB0" fill-opacity="0.850"/>
+<circle cx="82.00" cy="58.00" r="6.00" fill="#FF7EB0" fill-opacity="0.850"/>
+<circle cx="54.00" cy="46.00" r="6.50" fill="#43312B"/>
+<circle cx="74.00" cy="46.00" r="6.50" fill="#43312B"/>
+<circle cx="56.00" cy="43.50" r="2.40" fill="#FFFFFF"/>
+<circle cx="76.00" cy="43.50" r="2.40" fill="#FFFFFF"/>
+<ellipse cx="64.00" cy="58.00" rx="4.20" ry="3.20" fill="#5A4038"/>
+<rect x="59.00" y="62.00" width="10.00" height="4.00" rx="2.00" ry="2.00" fill="#5A4038"/>
+</svg>
