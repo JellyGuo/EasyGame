@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="96" viewBox="0 0 128 96" shape-rendering="geometricPrecision">
+<rect x="-4.00" y="30.00" width="136.00" height="70.00" rx="0.00" ry="0.00" fill="#D2965A"/>
+<ellipse cx="40.96" cy="67.20" rx="14.00" ry="8.00" fill="#B87C43" fill-opacity="0.500"/>
+<ellipse cx="89.60" cy="81.60" rx="16.00" ry="9.00" fill="#B87C43" fill-opacity="0.500"/>
+<circle cx="32.00" cy="57.60" r="5.00" fill="#EBC79A"/>
+<circle cx="70.40" cy="74.88" r="4.00" fill="#EBC79A"/>
+<circle cx="102.40" cy="57.60" r="5.00" fill="#EBC79A"/>
+<rect x="-4.00" y="0.00" width="136.00" height="40.00" rx="0.00" ry="0.00" fill="#78D65A"/>
+<rect x="-4.00" y="30.00" width="136.00" height="12.00" rx="0.00" ry="0.00" fill="#57BE3E"/>
+<ellipse cx="0.00" cy="34.00" rx="6.72" ry="12.00" fill="#78D65A"/>
+<ellipse cx="8.00" cy="33.00" rx="4.80" ry="8.00" fill="#57BE3E" fill-opacity="0.500"/>
+<ellipse cx="16.00" cy="34.00" rx="6.72" ry="12.00" fill="#78D65A"/>
+<ellipse cx="24.00" cy="33.00" rx="4.80" ry="8.00" fill="#57BE3E" fill-opacity="0.500"/>
+<ellipse cx="32.00" cy="34.00" rx="6.72" ry="12.00" fill="#78D65A"/>
+<ellipse cx="40.00" cy="33.00" rx="4.80" ry="8.00" fill="#57BE3E" fill-opacity="0.500"/>
+<ellipse cx="48.00" cy="34.00" rx="6.72" ry="12.00" fill="#78D65A"/>
+<ellipse cx="56.00" cy="33.00" rx="4.80" ry="8.00" fill="#57BE3E" fill-opacity="0.500"/>
+<ellipse cx="64.00" cy="34.00" rx="6.72" ry="12.00" fill="#78D65A"/>
+<ellipse cx="72.00" cy="33.00" rx="4.80" ry="8.00" fill="#57BE3E" fill-opacity="0.500"/>
+<ellipse cx="80.00" cy="34.00" rx="6.72" ry="12.00" fill="#78D65A"/>
+<ellipse cx="88.00" cy="33.00" rx="4.80" ry="8.00" fill="#57BE3E" fill-opacity="0.500"/>
+<ellipse cx="96.00" cy="34.00" rx="6.72" ry="12.00" fill="#78D65A"/>
+<ellipse cx="104.00" cy="33.00" rx="4.80" ry="8.00" fill="#57BE3E" fill-opacity="0.500"/>
+<ellipse cx="112.00" cy="34.00" rx="6.72" ry="12.00" fill="#78D65A"/>
+<ellipse cx="120.00" cy="33.00" rx="4.80" ry="8.00" fill="#57BE3E" fill-opacity="0.500"/>
+<ellipse cx="128.00" cy="34.00" rx="6.72" ry="12.00" fill="#78D65A"/>
+<ellipse cx="136.00" cy="33.00" rx="4.80" ry="8.00" fill="#57BE3E" fill-opacity="0.500"/>
+</svg>

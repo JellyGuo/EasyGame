@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="92" height="100" viewBox="0 0 92 100" shape-rendering="geometricPrecision">
+<ellipse cx="46.00" cy="92.00" rx="26.00" ry="7.00" fill="#B87C43" fill-opacity="0.450"/>
+<rect x="34.00" y="48.00" width="24.00" height="44.00" rx="12.00" ry="12.00" fill="#FFE7C2"/>
+<ellipse cx="46.00" cy="46.00" rx="42.00" ry="30.00" fill="#FF5D5D"/>
+<ellipse cx="46.00" cy="42.00" rx="42.00" ry="22.00" fill="#E84444" fill-opacity="0.000"/>
+<circle cx="30.00" cy="40.00" r="6.00" fill="#FFF6F6"/>
+<circle cx="52.00" cy="32.00" r="7.00" fill="#FFF6F6"/>
+<circle cx="66.00" cy="46.00" r="5.00" fill="#FFF6F6"/>
+<circle cx="44.00" cy="52.00" r="5.00" fill="#FFF6F6"/>
+<circle cx="40.00" cy="66.00" r="3.00" fill="#43312B"/>
+<circle cx="52.00" cy="66.00" r="3.00" fill="#43312B"/>
+<circle cx="46.00" cy="72.00" r="5.00" fill="#FF7EB0" fill-opacity="0.700"/>
+</svg>

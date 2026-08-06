@@ -1,0 +1,22 @@
+EasyGame 美术资源授权说明 / Art Assets License
+================================================
+
+适用范围：本目录 (public/assets/) 下全部 *.svg 与 *.png 美术素材，
+          以及源生成脚本 _src/generate_assets.py。
+
+来源：全部素材均由 _src/generate_assets.py 以 2D 几何图元
+      （椭圆 / 圆 / 圆角矩形 / 多边形 / 线性渐变）程序化原创自绘，
+      不包含、不衍生自任何第三方图片、字体或美术作品。
+
+授权：CC0 1.0 Universal (公有领域贡献)
+      https://creativecommons.org/publicdomain/zero/1.0/
+
+    在法律允许的范围内，作者已放弃本作品在全世界范围内的著作权及相关权利，
+    将其贡献至公有领域。你可以自由地复制、修改、分发和演绎本作品，
+    包括用于商业目的，均无需授权许可，也无需署名。
+
+    TO THE EXTENT POSSIBLE UNDER LAW, THE AUTHOR(S) HAVE DEDICATED ALL
+    COPYRIGHT AND RELATED AND NEIGHBORING RIGHTS TO THIS WORK TO THE
+    PUBLIC DOMAIN WORLDWIDE. THIS WORK IS DISTRIBUTED WITHOUT ANY WARRANTY.
+
+因此，本项目（EasyGame）对这些素材的使用、修改与再分发不受任何限制。
