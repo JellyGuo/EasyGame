@@ -1,0 +1,19 @@
+EasyGame audio assets — License
+================================
+
+Files in this directory:
+  bgm.wav    background music (cheerful looping melody, ~4s seamless loop)
+  jump.wav   jump sound effect (rising sweep)
+  score.wav  score sound effect (two-note chime)
+  hit.wav    collision sound effect (buzzy thud)
+
+License: CC0 1.0 Universal (Public Domain Dedication)
+  https://creativecommons.org/publicdomain/zero/1.0/
+
+Provenance: All audio here was procedurally synthesized from scratch by the
+project's own generator script (scripts/gen_audio.py) using only Python's
+standard library. No third-party samples or copyrighted material were used,
+so these files are free of external rights and released into the public
+domain (CC0). You may use, modify, and redistribute them for any purpose.
+
+To regenerate: `python3 scripts/gen_audio.py`
