@@ -6,12 +6,18 @@
  *   node src/ui/test/ui.test.mjs
  *
  * 覆盖验收标准：
- *  - 存在开始 / 游戏中 HUD / 结束三个界面；
+ *  - 存在开始 / 游戏中 HUD / 结束 / 通关胜利界面；
  *  - 开始 / 再来一局按钮点击触发对应回调；
- *  - HUD 实时显示分数并含静音切换按钮；
- *  - 静音按钮点击触发回调并切换图标。
+ *  - HUD 实时显示分数、关卡指示（关卡 current/total）并含静音切换按钮；
+ *  - 静音按钮点击触发回调并切换图标；
+ *  - 通关界面 showWin 显示总分（负/非有限退化为 0）；
+ *  - 结束/通关界面名字录入触发 onSubmitScore(name, score)；
+ *  - 排行榜 showLeaderboard 名次/名字/分数渲染、空榜占位、缺字段过滤、不越界；
+ *  - setLevel/showWin/showLeaderboard 对非法入参安全退化不抛错；
+ *  - UI 层不 import 玩法/排行榜模块。
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { GameUI } from '../GameUI.js';
 
@@ -118,6 +124,120 @@ test('on() 可追加回调', () => {
   ui.on('start', () => { extra += 1; });
   click(q('.ui-start-btn'));
   assert.equal(extra, 1, '追加的 onStart 回调未触发');
+});
+
+test('setLevel 渲染 HUD 关卡指示「关卡 current/total」', () => {
+  ui.setLevel(1, 3);
+  assert.equal(q('.ui-hud-level-value').textContent, '关卡 1/3');
+  ui.setLevel(2, 3);
+  assert.equal(q('.ui-hud-level-value').textContent, '关卡 2/3');
+});
+
+test('setLevel 对非法入参夹取/安全退化，不越界不抛错', () => {
+  // current > total → 夹取到 total
+  ui.setLevel(5, 3);
+  assert.equal(q('.ui-hud-level-value').textContent, '关卡 3/3');
+  // current < 1 → 夹取到 1
+  ui.setLevel(0, 3);
+  assert.equal(q('.ui-hud-level-value').textContent, '关卡 1/3');
+  // total < 1 → 退化为 1
+  ui.setLevel(1, 0);
+  assert.equal(q('.ui-hud-level-value').textContent, '关卡 1/1');
+  // 非数 → 安全退化为 1/1
+  assert.doesNotThrow(() => ui.setLevel('x', NaN));
+  assert.equal(q('.ui-hud-level-value').textContent, '关卡 1/1');
+  assert.doesNotThrow(() => ui.setLevel(undefined, undefined));
+  assert.equal(q('.ui-hud-level-value').textContent, '关卡 1/1');
+});
+
+test('showWin 显示通关胜利界面并设置本局总分', () => {
+  ui.showWin(150);
+  assert.equal(ui.isVisible('win'), true);
+  assert.equal(ui.isVisible('end'), false);
+  assert.equal(q('.ui-win-score-value').textContent, '150');
+});
+
+test('showWin 对负/非有限分显示为 0', () => {
+  ui.showWin(-5);
+  assert.equal(q('.ui-win-score-value').textContent, '0');
+  ui.showWin(Infinity);
+  assert.equal(q('.ui-win-score-value').textContent, '0');
+  ui.showWin(NaN);
+  assert.equal(q('.ui-win-score-value').textContent, '0');
+});
+
+test('结束/胜利界面均含名字输入框与提交按钮', () => {
+  assert.ok(q('.ui-end .ui-name-input'), '结束界面缺少名字输入框');
+  assert.ok(q('.ui-end .ui-submit-btn'), '结束界面缺少提交按钮');
+  assert.ok(q('.ui-win .ui-name-input'), '胜利界面缺少名字输入框');
+  assert.ok(q('.ui-win .ui-submit-btn'), '胜利界面缺少提交按钮');
+});
+
+test('提交名字触发 onSubmitScore(name, score) 回调', () => {
+  const calls = [];
+  ui.on('submitScore', (name, score) => calls.push([name, score]));
+  ui.showEnd(88); // 设定本局得分为 88
+  const input = q('.ui-end .ui-name-input');
+  input.value = '  小明  ';
+  click(q('.ui-end .ui-submit-btn'));
+  assert.deepEqual(calls, [['小明', 88]], 'onSubmitScore 未按 (name, score) 触发或未 trim');
+});
+
+test('showLeaderboard 以名次/名字/分数渲染榜单', () => {
+  ui.showLeaderboard([
+    { name: 'A', score: 100 },
+    { name: 'B', score: 50 },
+  ]);
+  const rows = root.querySelectorAll('.ui-end .ui-leaderboard-row');
+  assert.equal(rows.length, 2, '榜单行数不正确');
+  assert.equal(rows[0].querySelector('.ui-lb-rank').textContent, '1');
+  assert.equal(rows[0].querySelector('.ui-lb-name').textContent, 'A');
+  assert.equal(rows[0].querySelector('.ui-lb-score').textContent, '100');
+  assert.equal(rows[1].querySelector('.ui-lb-rank').textContent, '2');
+  assert.equal(rows[1].querySelector('.ui-lb-name').textContent, 'B');
+});
+
+test('showLeaderboard 空榜显示占位提示', () => {
+  ui.showLeaderboard([]);
+  assert.ok(q('.ui-end .ui-leaderboard-empty'), '空榜缺少占位提示');
+  assert.equal(root.querySelectorAll('.ui-end .ui-leaderboard-row').length, 0);
+});
+
+test('showLeaderboard 对非数组入参按空榜安全处理，不抛错', () => {
+  assert.doesNotThrow(() => ui.showLeaderboard(null));
+  assert.ok(q('.ui-end .ui-leaderboard-empty'));
+  assert.doesNotThrow(() => ui.showLeaderboard(undefined));
+  assert.ok(q('.ui-end .ui-leaderboard-empty'));
+  assert.doesNotThrow(() => ui.showLeaderboard('not-array'));
+  assert.ok(q('.ui-end .ui-leaderboard-empty'));
+});
+
+test('showLeaderboard 过滤缺字段/非法项，不渲染越界内容', () => {
+  ui.showLeaderboard([
+    { name: 'OK', score: 10 },
+    { name: '', score: 5 },        // 名字为空 → 过滤
+    { score: 8 },                  // 缺 name → 过滤
+    { name: 'NoScore' },           // 缺 score → 过滤
+    { name: 'Bad', score: NaN },   // 非有限分 → 过滤
+    null,                          // 非对象 → 过滤
+    { name: 'Also', score: 3 },
+  ]);
+  const rows = root.querySelectorAll('.ui-end .ui-leaderboard-row');
+  assert.equal(rows.length, 2, '未正确过滤缺字段/非法项');
+  assert.equal(rows[0].querySelector('.ui-lb-name').textContent, 'OK');
+  assert.equal(rows[1].querySelector('.ui-lb-name').textContent, 'Also');
+});
+
+test('showLeaderboard 最多渲染 10 条，超出不越界', () => {
+  const many = [];
+  for (let i = 0; i < 25; i += 1) many.push({ name: `P${i}`, score: 100 - i });
+  ui.showLeaderboard(many);
+  assert.equal(root.querySelectorAll('.ui-end .ui-leaderboard-row').length, 10);
+});
+
+test('UI 层不 import 玩法/排行榜模块', () => {
+  const src = fs.readFileSync(new URL('../GameUI.js', import.meta.url), 'utf8');
+  assert.ok(!/from\s+['"][^'"]*(game|leaderboard)[^'"]*['"]/i.test(src), 'GameUI 不应 import 玩法/排行榜模块');
 });
 
 test('destroy 后从 DOM 移除', () => {
