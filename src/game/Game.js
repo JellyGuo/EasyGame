@@ -15,6 +15,7 @@ import { DEFAULT_WORLD, PLAYER } from './config.js';
 import { Player } from './Player.js';
 import { ObstacleSpawner } from './ObstacleSpawner.js';
 import { ScoreSystem } from './ScoreSystem.js';
+import { LevelSystem } from './LevelSystem.js';
 import { intersects, firstHit } from './aabb.js';
 
 /** 单局状态枚举。 */
@@ -22,6 +23,8 @@ export const GameState = Object.freeze({
   READY: 'ready',
   PLAYING: 'playing',
   GAMEOVER: 'gameover',
+  /** 通关末关后的胜利态：冻结推进，等待重开。 */
+  WIN: 'win',
 });
 
 /**
@@ -48,8 +51,9 @@ export class Game {
    * @param {Object} [opts.world]  世界尺寸（默认 config.js 的 DEFAULT_WORLD）。
    * @param {() => number} [opts.rng] 注入随机源（确定性测试用）。
    * @param {(event:string, payload?:any)=>void} [opts.onEvent] 事件回调
-   *   （'start' | 'jump' | 'score' | 'gameover'），供集成层联动音频/UI；
+   *   （'start' | 'jump' | 'score' | 'levelup' | 'win' | 'gameover'），供集成层联动音频/UI；
    *   本模块自身不触发音频/UI，仅发出语义事件。
+   * @param {Object} [opts.levelSystem] 关卡系统实例（默认按 config.js 的 LEVELS 构造）。
    */
   constructor(opts = {}) {
     const world = opts.world ?? DEFAULT_WORLD;
@@ -70,10 +74,13 @@ export class Game {
       rng: this.rng,
     });
     this.score = new ScoreSystem();
+    this.levelSystem = opts.levelSystem ?? new LevelSystem();
 
     this.state = GameState.READY;
-    /** 本局存活时长（秒）。 */
+    /** 本局累计存活时长（秒）。 */
     this.time = 0;
+    /** 本关内累计存活时长（秒），切关时归零，用于本关通关目标判定。 */
+    this.levelTime = 0;
   }
 
   /** 便捷布尔。 */
@@ -83,25 +90,50 @@ export class Game {
   get isOver() {
     return this.state === GameState.GAMEOVER;
   }
+  get isWin() {
+    return this.state === GameState.WIN;
+  }
 
   /** 当前分数（整数）。 */
   get currentScore() {
     return this.score.value;
   }
 
+  /** 当前关卡序号（1-based）。 */
+  get currentLevel() {
+    return this.levelSystem.currentLevel;
+  }
+
+  /** 总关卡数。 */
+  get totalLevels() {
+    return this.levelSystem.totalLevels;
+  }
+
   _emit(event, payload) {
     if (this.onEvent) this.onEvent(event, payload);
+  }
+
+  /**
+   * 应用当前关卡：把本关难度覆盖到 ObstacleSpawner 并复位其难度进度，
+   * 同时清零本关计时。累计分数不受影响（切关保留累计分数）。
+   */
+  _applyLevel() {
+    this.spawner.config = this.levelSystem.obstacleConfig();
+    this.spawner.reset();
+    this.levelTime = 0;
   }
 
   /** 把全部子系统复位到开局初始态（不改变 state）。 */
   _resetWorld() {
     this.player.reset();
-    this.spawner.reset();
     this.score.reset();
+    this.levelSystem.reset();
     this.time = 0;
+    // 应用第 1 关配置（内部会 reset spawner 并清零 levelTime）。
+    this._applyLevel();
   }
 
-  /** 就绪→进行中：清零并开始新单局。 */
+  /** 就绪→进行中：清零并开始新单局，从第 1 关起。 */
   start() {
     this._resetWorld();
     this.state = GameState.PLAYING;
@@ -130,6 +162,7 @@ export class Game {
     if (!(dt > 0)) return;
 
     this.time += dt;
+    this.levelTime += dt;
 
     // 角色物理。
     const wasOnGround = this.player.onGround;
@@ -143,16 +176,39 @@ export class Game {
     this.score.update(dt, dodged);
     if (dodged > 0) this._emit('score', { dodged, score: this.currentScore });
 
-    // 碰撞检测：角色与任一障碍 AABB 相交即结束本局。
+    // 碰撞检测：角色与任一障碍 AABB 相交即结束本局（优先于关卡推进）。
     const hit = firstHit(this.player.getBox(), this.spawner.getBoxes());
     if (hit) {
       this.end();
+      return;
+    }
+
+    // 关卡推进：本关存活满目标时长即通关。
+    if (this.levelSystem.isCleared(this.levelTime)) {
+      if (this.levelSystem.advance()) {
+        // 切换到下一关：应用新难度、保留累计分数。
+        this._applyLevel();
+        this._emit('levelup', {
+          level: this.currentLevel,
+          totalLevels: this.totalLevels,
+          score: this.currentScore,
+        });
+      } else {
+        // 通关最后一关：判定胜利并冻结推进。
+        this.state = GameState.WIN;
+        this._emit('win', {
+          score: this.currentScore,
+          level: this.currentLevel,
+          totalLevels: this.totalLevels,
+        });
+      }
     }
   }
 
   /**
    * 返回本帧渲染快照（供集成/渲染层使用，避免直接触达内部对象）。
-   * @returns {{state:string,score:number,time:number,ground:{y:number},
+   * @returns {{state:string,score:number,time:number,level:number,totalLevels:number,
+   *   ground:{y:number},
    *   player:{x:number,y:number,width:number,height:number,onGround:boolean},
    *   obstacles:Array<{x:number,y:number,width:number,height:number}>}}
    */
@@ -161,6 +217,8 @@ export class Game {
       state: this.state,
       score: this.currentScore,
       time: this.time,
+      level: this.currentLevel,
+      totalLevels: this.totalLevels,
       ground: { y: this.groundY },
       player: {
         x: this.player.x,
@@ -202,5 +260,5 @@ export class Game {
 }
 
 // 便捷再导出，方便按需引用。
-export { intersects, Player, ObstacleSpawner, ScoreSystem };
+export { intersects, Player, ObstacleSpawner, ScoreSystem, LevelSystem };
 export default Game;

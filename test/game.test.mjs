@@ -15,8 +15,9 @@ import { intersects, firstHit } from '../src/game/aabb.js';
 import { Player } from '../src/game/Player.js';
 import { ObstacleSpawner } from '../src/game/ObstacleSpawner.js';
 import { ScoreSystem } from '../src/game/ScoreSystem.js';
+import { LevelSystem } from '../src/game/LevelSystem.js';
 import { Game, GameState, readIntent } from '../src/game/index.js';
-import { DEFAULT_WORLD } from '../src/game/config.js';
+import { DEFAULT_WORLD, OBSTACLE, LEVELS, SCORE } from '../src/game/config.js';
 
 // 固定步长，便于确定性推进。
 const STEP = 1 / 60;
@@ -121,6 +122,38 @@ test('ScoreSystem: 随存活与躲避实时累加、可归零', () => {
   assert.equal(sc.value, 0, '归零');
 });
 
+// ---- 4b. ScoreSystem 行为回归保护（关卡系统改动不得破坏既有计分）----
+
+test('ScoreSystem[回归]: 沿用既有 config、浮点累计取整、reset 归零不变', () => {
+  const sc = new ScoreSystem();
+  // 计分参数沿用 config.js 的 SCORE（未被关卡改动覆盖）。
+  assert.equal(sc.config.pointsPerSecond, SCORE.pointsPerSecond, 'pointsPerSecond 不变');
+  assert.equal(sc.config.pointsPerDodge, SCORE.pointsPerDodge, 'pointsPerDodge 不变');
+
+  // 浮点累计、对外取整：不足 1 秒不产生整数分（不因每帧取整而停滞）。
+  sc.update(0.05, 0); // 0.05s → 0.5 分（floor=0）
+  assert.equal(sc.value, 0, '不足 1 分向下取整为 0');
+  sc.update(0.05, 0); // 累计 0.1s → 1 分
+  assert.equal(sc.value, 1, '浮点累计跨越整数边界后可见');
+
+  // 躲避奖励与存活分独立叠加。
+  sc.reset();
+  sc.update(2, 3); // 存活 2 秒 + 躲过 3 个
+  assert.equal(
+    sc.value,
+    2 * SCORE.pointsPerSecond + 3 * SCORE.pointsPerDodge,
+    '存活分与躲避奖励叠加',
+  );
+
+  // dt=0 且无躲避时分数不变（幂等安全）。
+  const held = sc.value;
+  sc.update(0, 0);
+  assert.equal(sc.value, held, 'dt=0 无躲避不改变分数');
+
+  sc.reset();
+  assert.equal(sc.value, 0, 'reset 归零');
+});
+
 // ---- 5+6. Game 状态机：躲避、碰撞结束、重开清零、无持久化 ----
 
 test('Game: 就绪→进行中，READY 状态不推进', () => {
@@ -220,6 +253,8 @@ test('Game: 快照结构完整，可供渲染层消费', () => {
   assert.ok(Array.isArray(snap.obstacles));
   assert.ok(snap.player.width > 0 && snap.player.height > 0);
   assert.equal(snap.ground.y, DEFAULT_WORLD.height - DEFAULT_WORLD.groundHeight);
+  assert.equal(snap.level, 1, '快照含当前关卡序号');
+  assert.equal(snap.totalLevels, LEVELS.length, '快照含总关卡数');
 });
 
 test('readIntent: 从引擎 Input 归一化意图（duck-typed）', () => {
@@ -252,4 +287,150 @@ test('draw: 仅调用引擎 Renderer 公开原语，不抛异常', () => {
   assert.ok(calls.some(([n]) => n === 'clear'), '清屏');
   assert.ok(calls.some(([n]) => n === 'drawRect'), '绘制矩形（角色/障碍/地面）');
   assert.ok(calls.some(([n]) => n === 'drawText'), '绘制分数文本');
+});
+
+// ---- 7. 关卡表 config.LEVELS ----
+
+test('config.LEVELS: 定义 1-3 关，每关含 goalSeconds 与难度覆盖，基础参数未被改动', () => {
+  assert.ok(Array.isArray(LEVELS), 'LEVELS 为数组');
+  assert.ok(LEVELS.length >= 1 && LEVELS.length <= 3, '关数在 1-3 之间');
+  for (const lv of LEVELS) {
+    assert.ok(typeof lv.goalSeconds === 'number' && lv.goalSeconds > 0, '每关有正 goalSeconds');
+    assert.ok(lv.difficulty && typeof lv.difficulty === 'object', '每关有难度覆盖对象');
+    // 覆盖字段应属于 OBSTACLE 的已知难度键（避免误写）。
+    for (const k of Object.keys(lv.difficulty)) {
+      assert.ok(k in OBSTACLE, `覆盖键 ${k} 属于 OBSTACLE`);
+    }
+  }
+  // 既有 OBSTACLE/SCORE 参数保持不变（回归保护）。
+  assert.equal(OBSTACLE.baseSpeed, 260, 'OBSTACLE.baseSpeed 未变');
+  assert.equal(OBSTACLE.baseInterval, 1.4, 'OBSTACLE.baseInterval 未变');
+  assert.equal(SCORE.pointsPerSecond, 10, 'SCORE.pointsPerSecond 未变');
+});
+
+// ---- 8. LevelSystem 纯逻辑 ----
+
+test('LevelSystem: 初始第 1 关、totalLevels 正确、obstacleConfig 合并覆盖', () => {
+  const ls = new LevelSystem();
+  assert.equal(ls.currentLevel, 1, '初始第 1 关');
+  assert.equal(ls.totalLevels, LEVELS.length, 'totalLevels 与关表一致');
+
+  const cfg = ls.obstacleConfig();
+  const d = ls.current().difficulty;
+  for (const k of Object.keys(d)) assert.equal(cfg[k], d[k], `覆盖字段 ${k} 生效`);
+  assert.equal(cfg.maxSpeed, OBSTACLE.maxSpeed, '未覆盖字段沿用基础 OBSTACLE');
+});
+
+test('LevelSystem: isCleared 目标判定、advance 推进、末关不可推进、reset 归零', () => {
+  const ls = new LevelSystem();
+  assert.equal(ls.isCleared(ls.goalSeconds - 0.001), false, '未达目标时长');
+  assert.equal(ls.isCleared(ls.goalSeconds), true, '达目标时长即通关');
+
+  let advances = 0;
+  while (!ls.isLastLevel()) {
+    assert.equal(ls.advance(), true, '非末关可推进');
+    advances += 1;
+  }
+  assert.equal(advances, ls.totalLevels - 1, '推进次数为 N-1');
+  assert.equal(ls.currentLevel, ls.totalLevels, '停在末关');
+  assert.equal(ls.advance(), false, '末关不可再推进（→全部通关）');
+
+  ls.reset();
+  assert.equal(ls.currentLevel, 1, 'reset 回到第 1 关');
+});
+
+// ---- 9. Game 关卡推进 / 通关胜利 / 重开归零（确定性）----
+
+// 隔离关卡推进逻辑：禁用障碍生成与碰撞，仅让存活时长推进关卡。
+function makeLevelGame(events) {
+  const g = new Game({ rng: () => 0.5, onEvent: (e, p) => events.push([e, p]) });
+  g.spawner.update = () => 0; // 不生成障碍、无碰撞
+  return g;
+}
+
+test('Game: 达成本关目标 → levelup 事件、进入下一关、保留累计分数、本关计时归零', () => {
+  const events = [];
+  const g = makeLevelGame(events);
+  g.start();
+  assert.equal(g.currentLevel, 1, '开局第 1 关');
+  assert.equal(g.state, GameState.PLAYING);
+
+  advance(g, LEVELS[0].goalSeconds + STEP, {});
+  assert.equal(g.currentLevel, 2, '存活满第 1 关目标后进入第 2 关');
+  assert.ok(g.isPlaying, '切关后仍在进行中');
+  assert.ok(events.some(([e]) => e === 'levelup'), '发出 levelup 事件');
+  const [, payload] = events.find(([e]) => e === 'levelup');
+  assert.equal(payload.level, 2, 'levelup 事件携带新关序号');
+  assert.equal(payload.totalLevels, LEVELS.length, 'levelup 携带总关数');
+  assert.ok(g.currentScore > 0, '切关保留累计分数');
+  assert.ok(g.levelTime < STEP * 2, '本关计时切关后归零重新累计');
+});
+
+test('Game: 通关最后一关 → win 事件、进入 WIN 并冻结推进', () => {
+  const events = [];
+  const g = makeLevelGame(events);
+  g.start();
+
+  const total = LEVELS.reduce((s, l) => s + l.goalSeconds, 0);
+  advance(g, total + 1, {});
+
+  assert.equal(g.state, GameState.WIN, '全部通关进入 WIN');
+  assert.ok(g.isWin);
+  const levelups = events.filter(([e]) => e === 'levelup').length;
+  assert.equal(levelups, LEVELS.length - 1, '发生 N-1 次 levelup');
+  assert.ok(events.some(([e]) => e === 'win'), '发出 win 事件');
+  const [, winPayload] = events.find(([e]) => e === 'win');
+  assert.equal(typeof winPayload.score, 'number', 'win 事件携带总分');
+
+  // 冻结推进：WIN 后分数与时间不再变化。
+  const s1 = g.currentScore;
+  const t1 = g.time;
+  advance(g, 2, {});
+  assert.equal(g.currentScore, s1, 'WIN 后不再计分');
+  assert.equal(g.time, t1, 'WIN 后时间冻结');
+});
+
+test('Game: WIN 之前发生碰撞仍判定 GAMEOVER（碰撞优先）', () => {
+  const events = [];
+  const g = new Game({ rng: () => 0.5, onEvent: (e, p) => events.push([e, p]) });
+  g.start();
+  // 注入必然重叠的障碍。
+  const p = g.player;
+  g.spawner.obstacles.push({
+    id: 999,
+    x: p.x,
+    y: p.y,
+    width: p.width,
+    height: p.height,
+    passed: false,
+    right: p.x + p.width,
+    update() {},
+    getBox() {
+      return { x: this.x, y: this.y, width: this.width, height: this.height };
+    },
+  });
+  g.update(STEP, {});
+  assert.equal(g.state, GameState.GAMEOVER, '碰撞进入 GAMEOVER');
+  assert.equal(g.currentLevel, 1, '仍在第 1 关');
+  assert.ok(events.some(([e]) => e === 'gameover'));
+  assert.ok(!events.some(([e]) => e === 'win'), '未误发 win');
+});
+
+test('Game: 重开从第 1 关起，关卡进度与本关计时归零、无跨局残留', () => {
+  const events = [];
+  const g = makeLevelGame(events);
+  g.start();
+  advance(g, LEVELS[0].goalSeconds + 1, {}); // 推进到第 2 关
+  assert.equal(g.currentLevel, 2, '重开前已在第 2 关');
+  assert.ok(g.currentScore > 0);
+
+  g.restart();
+  assert.equal(g.state, GameState.PLAYING, '重开进入进行中');
+  assert.equal(g.currentLevel, 1, '重开回到第 1 关');
+  assert.equal(g.levelTime, 0, '本关计时归零');
+  assert.equal(g.time, 0, '存活时长归零');
+  assert.equal(g.currentScore, 0, '分数归零');
+  assert.equal(g.spawner.elapsed, 0, '难度进度归零');
+  // 重开后应用第 1 关难度覆盖到 spawner。
+  assert.equal(g.spawner.config.baseSpeed, LEVELS[0].difficulty.baseSpeed, '应用第 1 关难度');
 });

@@ -52,3 +52,51 @@ export const SCORE = Object.freeze({
   /** 每成功躲过（越过）1 个障碍额外奖励的分数。 */
   pointsPerDodge: 50,
 });
+
+/**
+ * 关卡表（1-3 关，逐关变难）。
+ *
+ * 每关包含：
+ *  - id/name：序号与展示名（纯数据，不含 UI 依赖）；
+ *  - goalSeconds：本关「通关目标存活时长」（秒）——在本关内存活满该时长即视为通关；
+ *  - difficulty：对 OBSTACLE 难度参数的「覆盖子集」（baseSpeed/speedGrowthPerSec/
+ *    baseInterval/minInterval 等）。应用某关时与基础 OBSTACLE 合并，未覆盖的字段沿用基础值。
+ *
+ * 说明：本表只新增关卡编排数据，PLAYER/OBSTACLE/SCORE 既有参数保持不变；
+ * OBSTACLE 仍作为「基础难度」，各关 difficulty 在其上做覆盖。
+ */
+export const LEVELS = Object.freeze([
+  Object.freeze({
+    id: 1,
+    name: '第 1 关',
+    goalSeconds: 20,
+    difficulty: Object.freeze({
+      baseSpeed: 220,
+      speedGrowthPerSec: 8,
+      baseInterval: 1.6,
+      minInterval: 0.7,
+    }),
+  }),
+  Object.freeze({
+    id: 2,
+    name: '第 2 关',
+    goalSeconds: 25,
+    difficulty: Object.freeze({
+      baseSpeed: 290,
+      speedGrowthPerSec: 12,
+      baseInterval: 1.3,
+      minInterval: 0.55,
+    }),
+  }),
+  Object.freeze({
+    id: 3,
+    name: '第 3 关',
+    goalSeconds: 30,
+    difficulty: Object.freeze({
+      baseSpeed: 360,
+      speedGrowthPerSec: 18,
+      baseInterval: 1.1,
+      minInterval: 0.45,
+    }),
+  }),
+]);
