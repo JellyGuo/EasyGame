@@ -12,9 +12,10 @@ import './ui/ui.css';
 
 import { Renderer, GameLoop, Input } from './engine/index.js';
 import { Game, GameState, readIntent } from './game/index.js';
-import { DEFAULT_WORLD } from './game/config.js';
+import { DEFAULT_WORLD, LEVELS } from './game/config.js';
 import { createAudio, SFX } from './audio/index.js';
 import { GameUI } from './ui/index.js';
+import { createLeaderboard } from './leaderboard/index.js';
 
 // 站点基路径（Vite 注入，默认 '/'），用于拼接 public 下的静态资源。
 const BASE = import.meta.env.BASE_URL || '/';
@@ -83,6 +84,38 @@ audio.load().catch((err) => {
   if (typeof console !== 'undefined') console.warn('音频加载失败，游戏将静默运行：', err);
 });
 
+// 排行榜：独立数据层，基于 localStorage 持久化 Top-10（不可用时自动降级为内存）。
+const leaderboard = createLeaderboard();
+
+// 起始关卡索引（0-based）；可选选关会更新它，默认从第 1 关开始。
+let startLevel = 0;
+// 本局待入榜的最终分数（win/gameover 时暂存，名字录入提交时使用）。
+let pendingScore = 0;
+
+/**
+ * 预估某分数入榜后的名次（1-based），与 Leaderboard.submit 的插入规则一致：
+ * 落在第一个「严格更低分」之前，故并列同分时排在既有记录之后。
+ */
+function prospectiveRank(score) {
+  const top = leaderboard.getTop();
+  let i = top.findIndex((e) => e.score < score);
+  if (i === -1) i = top.length;
+  return i + 1;
+}
+
+/**
+ * 单局结束（胜利或失败）后的入榜与展示：
+ *  1) 先渲染当前榜单到结束/胜利界面；
+ *  2) 若达标则展示预估名次并请求录入名字（提交经 onSubmitScore 落库）。
+ */
+function handleRoundEnd(score) {
+  pendingScore = Number(score) || 0;
+  ui.renderLeaderboard(leaderboard.getTop());
+  if (leaderboard.qualifies(pendingScore)) {
+    ui.promptNameEntry(prospectiveRank(pendingScore));
+  }
+}
+
 // 玩法：固定逻辑世界；通过 onEvent 把语义事件联动到音频与 UI。
 const game = new Game({
   world: WORLD,
@@ -97,10 +130,25 @@ const game = new Game({
       case 'score':
         audio.play(SFX.SCORE);
         break;
+      case 'levelclear': {
+        // 过关过场：短暂提示「第 N 关 过关！」并复用得分音效，HUD 仍在背后。
+        audio.play(SFX.SCORE);
+        const cleared = payload?.level ?? game.currentLevel;
+        ui.showLevelClear(`第 ${cleared} 关 过关！`, 1200);
+        break;
+      }
+      case 'win':
+        // 通关末关：停 BGM，展示胜利界面与本局总分，再做入榜判定。
+        audio.stopBGM();
+        ui.showWin(payload?.score ?? game.currentScore);
+        handleRoundEnd(payload?.score ?? game.currentScore);
+        break;
       case 'gameover':
+        // 碰撞失败：命中音效 + 停 BGM，展示结束界面与本局得分，再做入榜判定。
         audio.play(SFX.HIT);
         audio.stopBGM();
-        ui.showEnd(payload?.score ?? game.currentScore); // 结束界面显示本局得分。
+        ui.showEnd(payload?.score ?? game.currentScore);
+        handleRoundEnd(payload?.score ?? game.currentScore);
         break;
       default:
         break;
@@ -112,19 +160,34 @@ const game = new Game({
 const ui = new GameUI({
   root: container,
   onStart: () => {
-    game.start();      // 就绪→进行中，分数归零。
+    ui.clearRank();          // 清理上一局的名次/录入状态。
+    game.start(startLevel);  // 就绪→进行中，从选定起始关开始，分数与关卡归零。
     ui.showHUD();
   },
   onRestart: () => {
-    game.restart();    // 结束→重开，分数清零、无跨局残留。
+    ui.clearRank();          // 清理上一局的名次/录入状态。
+    game.restart(startLevel); // 结束→重开，分数与关卡清零、无跨局残留。
     ui.showHUD();
   },
   onToggleMute: (muted) => {
     audio.setMuted(muted); // 静音开关即时联动全局音频。
   },
+  onSelectLevel: (levelNumber) => {
+    // 选关（1-based）→ 记录起始关索引（0-based）并高亮选中项。
+    startLevel = Math.max(0, (Number(levelNumber) || 1) - 1);
+    ui.renderLevelSelect(game.levelTotal, startLevel + 1);
+  },
+  // 入榜名字录入提交：落库后回填名次并刷新榜单展示。
+  onSubmitScore: (name) => {
+    const rank = leaderboard.submit(name, pendingScore);
+    if (rank != null) ui.promptNameEntry(rank); // 以真实名次高亮本局所在行。
+    ui.renderLeaderboard(leaderboard.getTop());
+  },
 });
 ui.showStart();
 ui.setMuted(audio.muted);
+ui.showLevel(1, game.levelTotal);          // 初始化 HUD 关卡文案。
+ui.renderLevelSelect(game.levelTotal, startLevel + 1); // 开始界面渲染选关按钮。
 
 /* ------------------------------------------------------------------ */
 /* 背景滚动状态                                                        */
@@ -148,8 +211,25 @@ function update(dt) {
     skyScroll = (skyScroll + speed * 0.2 * dt) % WORLD.width;
   }
 
-  // 每帧同步 HUD 分数。
+  // 每帧同步 HUD 分数与关卡进度。
   ui.setScore(game.currentScore);
+  syncLevelHUD();
+}
+
+/** 同步 HUD 的「第 X/Y 关」与当前关目标进度（基于累计分数）。 */
+function syncLevelHUD() {
+  const idx = game.levels.index;
+  const lv = game.levels.current();
+  const prevTarget =
+    idx > 0 && typeof LEVELS[idx - 1]?.targetScore === 'number'
+      ? LEVELS[idx - 1].targetScore
+      : 0;
+  const curTarget = typeof lv?.targetScore === 'number' ? lv.targetScore : null;
+  let progress;
+  if (curTarget != null && curTarget > prevTarget) {
+    progress = (game.currentScore - prevTarget) / (curTarget - prevTarget);
+  }
+  ui.showLevel(game.currentLevel, game.levelTotal, progress);
 }
 
 function drawGround(ctx) {
@@ -236,5 +316,5 @@ loop.start();
 
 // 便于调试与自测：暴露句柄到全局（不影响生产逻辑）。
 if (typeof window !== 'undefined') {
-  window.__easygame = { game, audio, ui, renderer, loop, input, images };
+  window.__easygame = { game, audio, ui, leaderboard, renderer, loop, input, images };
 }
