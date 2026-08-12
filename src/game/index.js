@@ -8,5 +8,7 @@ export { Player } from './Player.js';
 export { Obstacle } from './Obstacle.js';
 export { ObstacleSpawner } from './ObstacleSpawner.js';
 export { ScoreSystem } from './ScoreSystem.js';
+export { LevelSystem } from './LevelSystem.js';
 export { intersects, firstHit } from './aabb.js';
+export { LEVELS } from './config.js';
 export * as GameConfig from './config.js';

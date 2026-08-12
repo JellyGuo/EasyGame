@@ -15,8 +15,9 @@ import { intersects, firstHit } from '../src/game/aabb.js';
 import { Player } from '../src/game/Player.js';
 import { ObstacleSpawner } from '../src/game/ObstacleSpawner.js';
 import { ScoreSystem } from '../src/game/ScoreSystem.js';
+import { LevelSystem } from '../src/game/LevelSystem.js';
 import { Game, GameState, readIntent } from '../src/game/index.js';
-import { DEFAULT_WORLD } from '../src/game/config.js';
+import { DEFAULT_WORLD, LEVELS, OBSTACLE } from '../src/game/config.js';
 
 // 固定步长，便于确定性推进。
 const STEP = 1 / 60;
@@ -252,4 +253,162 @@ test('draw: 仅调用引擎 Renderer 公开原语，不抛异常', () => {
   assert.ok(calls.some(([n]) => n === 'clear'), '清屏');
   assert.ok(calls.some(([n]) => n === 'drawRect'), '绘制矩形（角色/障碍/地面）');
   assert.ok(calls.some(([n]) => n === 'drawText'), '绘制分数文本');
+});
+
+// ---- 7. 关卡系统：LEVELS 表 / LevelSystem / Game 切关与胜利 ----
+
+test('config LEVELS: 定义 1-3 关，每关有独立难度参数与通关目标', () => {
+  assert.equal(LEVELS.length, 3, '定义 3 个关卡');
+  const baseSpeeds = new Set();
+  for (const lv of LEVELS) {
+    assert.ok(lv.difficulty && typeof lv.difficulty === 'object', '每关含难度参数');
+    for (const k of ['baseSpeed', 'speedGrowthPerSec', 'baseInterval', 'minInterval']) {
+      assert.equal(typeof lv.difficulty[k], 'number', `难度覆盖含 ${k}`);
+    }
+    baseSpeeds.add(lv.difficulty.baseSpeed);
+    assert.ok(
+      typeof lv.targetScore === 'number' || typeof lv.targetTime === 'number',
+      '每关含通关目标 targetScore 或 targetTime',
+    );
+  }
+  assert.equal(baseSpeeds.size, 3, '每关难度相互独立');
+  // 难度逐关递增（初速递增）。
+  assert.ok(LEVELS[0].difficulty.baseSpeed < LEVELS[1].difficulty.baseSpeed, '第2关更快');
+  assert.ok(LEVELS[1].difficulty.baseSpeed < LEVELS[2].difficulty.baseSpeed, '第3关更快');
+});
+
+test('LevelSystem: current/isCleared/advance/reset/isLast 正确', () => {
+  const levels = [
+    { id: 1, difficulty: {}, targetScore: 100 },
+    { id: 2, difficulty: {}, targetTime: 5 },
+    { id: 3, difficulty: {}, targetScore: 900 },
+  ];
+  const ls = new LevelSystem(levels);
+  assert.equal(ls.index, 0);
+  assert.equal(ls.number, 1, '1-based 序号');
+  assert.equal(ls.total, 3);
+  assert.equal(ls.current().id, 1);
+  assert.equal(ls.isLast(), false);
+
+  // targetScore 判定（未达/达标边界）。
+  assert.equal(ls.isCleared(99, 0), false, '未达 targetScore 不通关');
+  assert.equal(ls.isCleared(100, 0), true, '达到 targetScore 通关');
+
+  // 推进到第 2 关（仅 targetTime）。
+  const nxt = ls.advance();
+  assert.equal(nxt.id, 2, 'advance 返回新的当前关');
+  assert.equal(ls.number, 2);
+  assert.equal(ls.isCleared(1e9, 4.9), false, '第2关只看 targetTime，分数无效');
+  assert.equal(ls.isCleared(0, 5), true, '达到 targetTime 通关');
+
+  // 推进到末关。
+  ls.advance();
+  assert.equal(ls.isLast(), true, '第3关为末关');
+  assert.equal(ls.advance(), null, '末关不再推进');
+  assert.equal(ls.number, 3, '末关索引不越界');
+
+  // reset 回起始关；reset(i) 指定起始关。
+  ls.reset();
+  assert.equal(ls.index, 0, 'reset 回起始关');
+  ls.reset(1);
+  assert.equal(ls.number, 2, 'reset 到指定起始关');
+});
+
+test('Game: 起始按第 1 关难度参数运行，可从指定关开始', () => {
+  const g = new Game({ rng: () => 0 });
+  g.start();
+  assert.equal(g.currentLevel, 1, '默认从第 1 关开始');
+  assert.equal(g.levelTotal, 3);
+  assert.equal(g.spawner.config.baseSpeed, LEVELS[0].difficulty.baseSpeed, '按第1关覆盖 spawner 难度');
+  // 未被关卡覆盖的字段沿用默认 OBSTACLE。
+  assert.equal(g.spawner.config.maxSpeed, OBSTACLE.maxSpeed, '未覆盖字段沿用默认');
+
+  g.start(1); // 从第 2 关开始
+  assert.equal(g.currentLevel, 2, '可从指定关开始');
+  assert.equal(g.spawner.config.baseSpeed, LEVELS[1].difficulty.baseSpeed);
+});
+
+test('Game: 达成目标发 levelclear 切下一关并保留累计分数，末关发 win 结束', () => {
+  const events = [];
+  // 用 targetTime 关卡表 + rng=0（悬空高障碍，地面角色恒不碰撞）做确定性推进。
+  const timedLevels = [
+    { id: 1, difficulty: { baseSpeed: 200, speedGrowthPerSec: 5, baseInterval: 1.0, minInterval: 0.5 }, targetTime: 0.5 },
+    { id: 2, difficulty: { baseSpeed: 260, speedGrowthPerSec: 6, baseInterval: 0.9, minInterval: 0.5 }, targetTime: 0.5 },
+    { id: 3, difficulty: { baseSpeed: 320, speedGrowthPerSec: 7, baseInterval: 0.8, minInterval: 0.5 }, targetTime: 0.5 },
+  ];
+  const g = new Game({ rng: () => 0, levels: timedLevels, onEvent: (e, p) => events.push([e, p]) });
+  g.start();
+  assert.equal(g.currentLevel, 1);
+  assert.equal(g.spawner.config.baseSpeed, 200, '第1关难度生效');
+
+  for (let i = 0; i < 60 * 3 && !g.isWin; i++) g.update(STEP, {});
+
+  const clears = events.filter(([e]) => e === 'levelclear');
+  assert.equal(clears.length, 2, '3 关共发出 2 次 levelclear');
+  assert.equal(clears[0][1].level, 1, '首个通关的是第 1 关');
+  assert.equal(clears[0][1].next, 2, '切换到第 2 关');
+  assert.equal(clears[0][1].total, 3);
+  assert.ok(clears[0][1].score > 0, '切关保留累计分数（非清零）');
+  assert.ok(clears[1][1].score >= clears[0][1].score, '累计分数跨关不减');
+
+  assert.ok(g.isWin, '通关末关进入胜利态');
+  assert.equal(g.state, GameState.WIN);
+  const win = events.find(([e]) => e === 'win');
+  assert.ok(win, '发出 win 事件');
+  assert.ok(win[1].score > 0, 'win 携带本局总分');
+  assert.equal(g.spawner.config.baseSpeed, 320, '进入末关时难度参数已切换');
+
+  // 胜利后不再推进分数（结束态幂等）。
+  const s = g.currentScore;
+  advance(g, 1, {});
+  assert.equal(g.currentScore, s, '胜利后不再计分');
+});
+
+test('Game: 关卡模式下碰撞仍触发 gameover', () => {
+  const events = [];
+  const g = new Game({ rng: () => 0.5, onEvent: (e, p) => events.push([e, p]) });
+  g.start();
+  // 注入一个与角色必然重叠的障碍。
+  const p = g.player;
+  g.spawner.obstacles.push({
+    id: 777,
+    x: p.x,
+    y: p.y,
+    width: p.width,
+    height: p.height,
+    passed: false,
+    right: p.x + p.width,
+    update() {},
+    getBox() {
+      return { x: this.x, y: this.y, width: this.width, height: this.height };
+    },
+  });
+  g.update(STEP, {});
+  assert.equal(g.state, GameState.GAMEOVER, '碰撞后进入失败结束态');
+  assert.ok(events.some(([e]) => e === 'gameover'), '发出 gameover 事件');
+  assert.ok(!events.some(([e]) => e === 'win'), '碰撞不应发 win');
+});
+
+test('Game: restart 从第 1 关重开且分数与关卡进度归零、无跨局残留', () => {
+  const timedLevels = [
+    { id: 1, difficulty: { baseSpeed: 200, speedGrowthPerSec: 5, baseInterval: 1.0, minInterval: 0.5 }, targetTime: 0.3 },
+    { id: 2, difficulty: { baseSpeed: 260, speedGrowthPerSec: 6, baseInterval: 0.9, minInterval: 0.5 }, targetTime: 0.3 },
+    { id: 3, difficulty: { baseSpeed: 320, speedGrowthPerSec: 7, baseInterval: 0.8, minInterval: 0.5 }, targetTime: 999 },
+  ];
+  const g = new Game({ rng: () => 0, levels: timedLevels });
+  g.start();
+  // 推进以切关，累积分数与关卡进度。
+  for (let i = 0; i < 60 && g.currentLevel < 3; i++) g.update(STEP, {});
+  assert.ok(g.currentLevel >= 2, '已推进到后续关卡');
+  assert.ok(g.currentScore > 0);
+
+  g.restart();
+  assert.equal(g.state, GameState.PLAYING, '重开进入进行中');
+  assert.equal(g.currentLevel, 1, '回到第 1 关');
+  assert.equal(g.currentScore, 0, '分数归零');
+  assert.equal(g.levelTime, 0, '当前关内时长归零');
+  assert.equal(g.time, 0, '累计存活时长归零');
+  assert.equal(g.spawner.obstacles.length, 0, '障碍清空');
+  assert.equal(g.spawner.elapsed, 0, '难度进度归零');
+  assert.equal(g.spawner.config.baseSpeed, 200, '难度回落到第 1 关');
 });

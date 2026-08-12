@@ -11,10 +11,11 @@
 // 绘制原语（clear/drawRect/drawText），符合「仅依赖引擎接口」。
 // 输入经 readIntent(input) 从引擎 Input 归一化为 intent，耦合被隔离为薄适配层。
 
-import { DEFAULT_WORLD, PLAYER } from './config.js';
+import { DEFAULT_WORLD, PLAYER, OBSTACLE, LEVELS } from './config.js';
 import { Player } from './Player.js';
 import { ObstacleSpawner } from './ObstacleSpawner.js';
 import { ScoreSystem } from './ScoreSystem.js';
+import { LevelSystem } from './LevelSystem.js';
 import { intersects, firstHit } from './aabb.js';
 
 /** 单局状态枚举。 */
@@ -22,6 +23,8 @@ export const GameState = Object.freeze({
   READY: 'ready',
   PLAYING: 'playing',
   GAMEOVER: 'gameover',
+  /** 通关末关：胜利结束态。 */
+  WIN: 'win',
 });
 
 /**
@@ -47,9 +50,11 @@ export class Game {
    * @param {Object} [opts]
    * @param {Object} [opts.world]  世界尺寸（默认 config.js 的 DEFAULT_WORLD）。
    * @param {() => number} [opts.rng] 注入随机源（确定性测试用）。
+   * @param {Array<Object>} [opts.levels] 关卡表（默认 config.js 的 LEVELS）。
+   * @param {number} [opts.startLevel=0] 起始关卡索引（0-based）。
    * @param {(event:string, payload?:any)=>void} [opts.onEvent] 事件回调
-   *   （'start' | 'jump' | 'score' | 'gameover'），供集成层联动音频/UI；
-   *   本模块自身不触发音频/UI，仅发出语义事件。
+   *   （'start' | 'jump' | 'score' | 'levelclear' | 'win' | 'gameover'），
+   *   供集成层联动音频/UI；本模块自身不触发音频/UI，仅发出语义事件。
    */
   constructor(opts = {}) {
     const world = opts.world ?? DEFAULT_WORLD;
@@ -70,10 +75,13 @@ export class Game {
       rng: this.rng,
     });
     this.score = new ScoreSystem();
+    this.levels = new LevelSystem(opts.levels ?? LEVELS, opts.startLevel ?? 0);
 
     this.state = GameState.READY;
-    /** 本局存活时长（秒）。 */
+    /** 本局累计存活时长（秒，跨关不清零）。 */
     this.time = 0;
+    /** 当前关内的存活时长（秒，切关后归零），用于 targetTime 通关判定。 */
+    this.levelTime = 0;
   }
 
   /** 便捷布尔。 */
@@ -81,7 +89,11 @@ export class Game {
     return this.state === GameState.PLAYING;
   }
   get isOver() {
-    return this.state === GameState.GAMEOVER;
+    return this.state === GameState.GAMEOVER || this.state === GameState.WIN;
+  }
+  /** 是否胜利结束（通关末关）。 */
+  get isWin() {
+    return this.state === GameState.WIN;
   }
 
   /** 当前分数（整数）。 */
@@ -89,8 +101,28 @@ export class Game {
     return this.score.value;
   }
 
+  /** 当前关卡序号（1-based）。 */
+  get currentLevel() {
+    return this.levels.number;
+  }
+  /** 关卡总数。 */
+  get levelTotal() {
+    return this.levels.total;
+  }
+
   _emit(event, payload) {
     if (this.onEvent) this.onEvent(event, payload);
+  }
+
+  /**
+   * 按「当前关卡」的难度参数覆盖 ObstacleSpawner，并复位其难度进度/障碍。
+   * 未在关卡 difficulty 中声明的字段沿用默认 OBSTACLE。
+   */
+  _applyLevelConfig() {
+    const lv = this.levels.current();
+    const overrides = (lv && lv.difficulty) || {};
+    this.spawner.config = Object.freeze({ ...OBSTACLE, ...overrides });
+    this.spawner.reset();
   }
 
   /** 把全部子系统复位到开局初始态（不改变 state）。 */
@@ -99,25 +131,41 @@ export class Game {
     this.spawner.reset();
     this.score.reset();
     this.time = 0;
+    this.levelTime = 0;
   }
 
-  /** 就绪→进行中：清零并开始新单局。 */
-  start() {
+  /**
+   * 就绪→进行中：从起始关（默认第 1 关，或指定关）清零并开始新单局。
+   * @param {number} [startLevel=0] 起始关卡索引（0-based）。
+   */
+  start(startLevel = 0) {
+    this.levels.reset(startLevel);
     this._resetWorld();
+    this._applyLevelConfig();
     this.state = GameState.PLAYING;
-    this._emit('start');
+    this._emit('start', { level: this.levels.number, total: this.levels.total });
   }
 
-  /** 结束（或任意状态）→ 重新开始新单局，分数归零、无跨局残留。 */
-  restart() {
-    this.start();
+  /**
+   * 结束（或任意状态）→ 重新开始新单局，分数与关卡进度归零、无跨局残留。
+   * @param {number} [startLevel=0] 起始关卡索引（0-based）。
+   */
+  restart(startLevel = 0) {
+    this.start(startLevel);
   }
 
-  /** 强制结束本局（内部碰撞或外部调用）。 */
+  /** 强制以「失败」结束本局（内部碰撞或外部调用）；仅在进行中生效。 */
   end() {
-    if (this.state === GameState.GAMEOVER) return;
+    if (this.state !== GameState.PLAYING) return;
     this.state = GameState.GAMEOVER;
-    this._emit('gameover', { score: this.currentScore });
+    this._emit('gameover', { score: this.currentScore, level: this.levels.number });
+  }
+
+  /** 以「胜利」结束本局（通关末关）；仅在进行中生效。 */
+  _win() {
+    if (this.state !== GameState.PLAYING) return;
+    this.state = GameState.WIN;
+    this._emit('win', { score: this.currentScore, level: this.levels.number });
   }
 
   /**
@@ -130,6 +178,7 @@ export class Game {
     if (!(dt > 0)) return;
 
     this.time += dt;
+    this.levelTime += dt;
 
     // 角色物理。
     const wasOnGround = this.player.onGround;
@@ -143,7 +192,30 @@ export class Game {
     this.score.update(dt, dodged);
     if (dodged > 0) this._emit('score', { dodged, score: this.currentScore });
 
-    // 碰撞检测：角色与任一障碍 AABB 相交即结束本局。
+    // 关卡通关判定（基于累计分数或当前关存活时间）。
+    if (this.levels.isCleared(this.currentScore, this.levelTime)) {
+      if (this.levels.isLast()) {
+        // 通关末关 → 胜利结束。
+        this._win();
+        return;
+      }
+      // 切换到下一关：保留累计分数，复位角色与障碍并按新关难度重开。
+      const clearedNumber = this.levels.number;
+      this.levels.advance();
+      this.levelTime = 0;
+      this.player.reset();
+      this._applyLevelConfig();
+      this._emit('levelclear', {
+        level: clearedNumber,
+        next: this.levels.number,
+        total: this.levels.total,
+        score: this.currentScore,
+      });
+      // 本帧障碍已随新关重置清空，跳过碰撞检测。
+      return;
+    }
+
+    // 碰撞检测：角色与任一障碍 AABB 相交即以失败结束本局。
     const hit = firstHit(this.player.getBox(), this.spawner.getBoxes());
     if (hit) {
       this.end();
@@ -161,6 +233,9 @@ export class Game {
       state: this.state,
       score: this.currentScore,
       time: this.time,
+      level: this.levels.number,
+      levelTotal: this.levels.total,
+      levelTime: this.levelTime,
       ground: { y: this.groundY },
       player: {
         x: this.player.x,
@@ -202,5 +277,5 @@ export class Game {
 }
 
 // 便捷再导出，方便按需引用。
-export { intersects, Player, ObstacleSpawner, ScoreSystem };
+export { intersects, Player, ObstacleSpawner, ScoreSystem, LevelSystem };
 export default Game;
